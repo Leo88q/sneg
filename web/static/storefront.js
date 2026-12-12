@@ -895,9 +895,9 @@
       nextStepHtml = `
         <div class="success-action-box">
           <div style="font-size:13.5px;color:var(--text-frost);line-height:1.6;margin-bottom:14px">
-            Заявка <strong>#${o.public_number}</strong> уже у диспетчера.
-            Перезвоним вам в течение <strong>10 минут</strong>, подтвердим время приезда бригады
-            и направим ссылку СБП на оплату аванса.
+            Заявка <strong>#${o.public_number}</strong> принята и передана диспетчеру.
+            Диспетчер подтвердит состав работ, время и итоговую сумму, а затем направит реквизиты или QR для оплаты.
+            Пожалуйста, не переводите деньги до подтверждения заказа.
           </div>
           <a class="btn btn-primary" href="tel:+${esc(phoneDigits)}">
             Позвонить диспетчеру ${esc(o.dispatcher_phone)}

@@ -22,7 +22,7 @@ src/
 ├── core/         # Конфигурация (с prod-защитами), enums, исключения, JWT/Argon2/IP-фильтры, DI-контейнер
 ├── domain/       # Чистая бизнес-логика: Decimal-калькулятор (округление до 50 ₽), геозоны, статусная машина
 ├── infra/        # SQLAlchemy 2.0 (23 таблицы, PG16 + SQLite dev), seed, Local/S3 хранилище, ARQ worker
-├── services/     # MessengerTransport (MaxApiClient + SimulatorTransport), PaymentProvider (YooKassa + Mock),
+├── services/     # MessengerTransport (MaxApiClient + SimulatorTransport), PaymentProvider (YooKassa + manual operator verification + Mock),
 │                 # WeatherProvider (Open-Meteo + Mock), OrderOrchestrator (атомарный «Беру», фото-гейты, НПД)
 ├── bot/          # FSMStorage (Redis / InMemory), клавиатуры MAX, единый маршрутизатор MAX Update
 └── api/          # FastAPI: /webhooks/max, /webhooks/yookassa, /mock-pay, /api/v1/admin/*, /api/v1/simulator/*
@@ -51,7 +51,7 @@ python3 -m venv .venv
 
 ## Подготовка к развёртыванию
 
-Файлы Docker Compose — основа развёртывания, но их наличие не означает готовность к реальным заказам и платежам. Не копируйте `.env.example` поверх существующего `.env` и не включайте реальную ЮKassa или MAX без отдельной проверки настроек, резервных копий, юридической схемы и интеграций. План проверки текущего VPS, обновления и отката — в [`docs/09_operator_reconciliation_and_deploy.md`](./docs/09_operator_reconciliation_and_deploy.md). Список блокеров — в [`docs/06_release_readiness.md`](./docs/06_release_readiness.md).
+Файлы Docker Compose — основа развёртывания, но их наличие не означает готовность к реальным заказам и платежам. Режим `PAYMENT_PROVIDER=manual` не создаёт платёжных ссылок: оператор сверяет поступление в банке и вручную отмечает платёж, но приложение не интегрировано с банком и не формирует фискальные чеки. До реальных заказов подтвердите способ выдачи чеков и условия оплаты с банком/бухгалтером. Не копируйте `.env.example` поверх существующего `.env`; план проверки и отката — в [`docs/09_operator_reconciliation_and_deploy.md`](./docs/09_operator_reconciliation_and_deploy.md). Критические блокеры — в [`docs/06_release_readiness.md`](./docs/06_release_readiness.md).
 
 ## Проверка качества и тесты
 

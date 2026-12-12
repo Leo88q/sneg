@@ -233,27 +233,36 @@ class OrderOrchestrator:
                 f"• Сумма: **{order.final_total:.0f} ₽** (аванс **{order.advance_amount:.0f} ₽**)\n"
                 f"{ue_lines}\n"
                 f"🔗 Админка: {base_url}/admin\n"
-                "Нажмите кнопку ниже, чтобы сразу отправить карточку рабочим в чат бригады:"
             )
-            kb = InlineKeyboard(
-                rows=[
-                    [
-                        InlineButton(
-                            type="callback",
-                            text="🚀 Отправить в чат рабочих",
-                            payload=f"disp:publish:{order.id}",
-                        )
-                    ],
-                    [
-                        InlineButton(
-                            type="callback",
-                            text="❌ Отменить заявку",
-                            payload=f"disp:cancel:{order.id}",
-                        )
-                    ],
-                ]
-            )
-            msg = OutgoingMessage(text=text, keyboard=kb)
+            if self.settings.payment_provider == "manual":
+                text += (
+                    "Онлайн-оплата отключена. Сначала подтвердите с клиентом заказ и сумму, "
+                    "затем отправьте реквизиты или QR лично. После проверки фактического "
+                    "поступления в банковском кабинете отметьте ручной платёж в админке; "
+                    "только после этого заявка уйдёт в чат рабочих."
+                )
+                msg = OutgoingMessage(text=text)
+            else:
+                text += "Нажмите кнопку ниже, чтобы сразу отправить карточку рабочим в чат бригады:"
+                kb = InlineKeyboard(
+                    rows=[
+                        [
+                            InlineButton(
+                                type="callback",
+                                text="🚀 Отправить в чат рабочих",
+                                payload=f"disp:publish:{order.id}",
+                            )
+                        ],
+                        [
+                            InlineButton(
+                                type="callback",
+                                text="❌ Отменить заявку",
+                                payload=f"disp:cancel:{order.id}",
+                            )
+                        ],
+                    ]
+                )
+                msg = OutgoingMessage(text=text, keyboard=kb)
 
         for chat_id in alert_chats:
             try:
@@ -299,6 +308,15 @@ class OrderOrchestrator:
                 )
 
             prev_status = order.status
+            if (
+                self.settings.payment_provider == "manual"
+                and order.status == OrderStatus.AWAITING_ADVANCE.value
+                and order.paid_amount < order.advance_amount
+            ):
+                raise ValidationAppError(
+                    "Сначала сверьте фактическое поступление аванса в банковском кабинете "
+                    "и подтвердите ручной платёж в админке."
+                )
             if order.status == OrderStatus.AWAITING_ADVANCE.value:
                 order.status = OrderStatus.SEARCHING_EXECUTOR.value
                 order.dispatch_wave = 1
@@ -1808,25 +1826,40 @@ class OrderOrchestrator:
                 await session.refresh(final_payment)
 
         if client is not None and final_payment is not None:
-            await self._notify_max_user(client.max_user_id, OutgoingMessage(
-                    text=(
-                        f"💳 **Оплата остатка по заказу #{order.public_number}**\n"
-                        f"Итого: {order.final_total:.0f} ₽ | Оплачено авансом: {order.paid_amount:.0f} ₽\n"
-                        f"К доплате через СБП: **{final_payment.amount:.0f} ₽**"
+            if self.settings.payment_provider == "manual":
+                await self._notify_max_user(
+                    client.max_user_id,
+                    OutgoingMessage(
+                        text=(
+                            f"🧾 Работа по заказу #{order.public_number} принята. Остаток к оплате: "
+                            f"**{final_payment.amount:.0f} ₽**. Диспетчер свяжется с вами, "
+                            "подтвердит сумму и направит реквизиты или QR для оплаты. "
+                            "Пожалуйста, не переводите деньги до подтверждения."
+                        )
                     ),
-                    keyboard=InlineKeyboard(
-                        rows=[
-                            [
-                                InlineButton(
-                                    type="link",
-                                    text=f"💳 Оплатить {final_payment.amount:.0f} ₽ (СБП)",
-                                    url=final_payment.confirmation_url or "/mock-pay",
-                                )
+                )
+            else:
+                await self._notify_max_user(
+                    client.max_user_id,
+                    OutgoingMessage(
+                        text=(
+                            f"💳 **Оплата остатка по заказу #{order.public_number}**\n"
+                            f"Итого: {order.final_total:.0f} ₽ | Оплачено авансом: {order.paid_amount:.0f} ₽\n"
+                            f"К доплате через СБП: **{final_payment.amount:.0f} ₽**"
+                        ),
+                        keyboard=InlineKeyboard(
+                            rows=[
+                                [
+                                    InlineButton(
+                                        type="link",
+                                        text=f"💳 Оплатить {final_payment.amount:.0f} ₽ (СБП)",
+                                        url=final_payment.confirmation_url or "/mock-pay",
+                                    )
+                                ]
                             ]
-                        ]
+                        ),
                     ),
-                ),
-            )
+                )
         for exec_user, total_earned in executors_to_notify:
             await self._notify_max_user(exec_user.max_user_id, OutgoingMessage(
                     text=f"💰 Заказ **#{order.public_number}** закрыт! Начислено **+{total_earned:.0f} ₽**."
@@ -2119,16 +2152,16 @@ class OrderOrchestrator:
                     "Отмена оплаченного заказа временно недоступна автоматически. "
                     "Обратитесь к администратору для ручной обработки и сверки оплаты и возврата."
                 )
-            # A locally pending or canceled payment can still have succeeded at
-            # the provider. Until cancellation and reconciliation are coordinated,
-            # even an apparently unpaid order with any payment is unsafe to cancel.
-            has_payment = (await session.execute(
-                select(Payment.id).where(Payment.order_id == order.id).limit(1)
-            )).scalar_one_or_none()
+            # A manual transfer may have arrived even if the operator has not yet
+            # recorded it. Verify the bank account before canceling any order with a payment.
+            has_payment = (
+                await session.execute(
+                    select(Payment.id).where(Payment.order_id == order.id).limit(1)
+                )
+            ).scalar_one_or_none()
             if has_payment is not None:
                 raise InvalidStateTransitionError(
-                    "Отмена заказа с платёжной ссылкой временно недоступна автоматически. "
-                    "Обратитесь к администратору для сверки с платёжным провайдером."
+                    "Отмена заказа с записью об оплате требует ручной сверки с банковским кабинетом."
                 )
             target = (
                 OrderStatus.CANCELED_BY_SERVICE if by_service else OrderStatus.CANCELED_BY_CLIENT

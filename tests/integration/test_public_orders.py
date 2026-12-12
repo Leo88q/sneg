@@ -303,6 +303,74 @@ async def test_staging_mode_hides_mock_payment_url_on_public_orders(
 
 
 @pytest.mark.asyncio
+async def test_manual_payment_confirm_requires_operator_and_never_exposes_checkout(
+    client: Any,
+) -> None:
+    from src.infra.db.models import Order
+    from src.services.payments.manual import ManualPaymentProvider
+
+    http, container = client
+    container.settings.app_env = "staging"
+    container.settings.payment_provider = "manual"
+    container.settings.enable_simulator = False
+    container.payment_provider = ManualPaymentProvider()
+    container.orchestrator.payment_provider = container.payment_provider
+
+    response = await http.post(
+        "/api/v1/public/orders",
+        json={
+            "service_type": "car_rescue",
+            "zone_code": "malakhovka",
+            "vehicle_type": "sedan",
+            "distance_km": 4,
+            "is_urgent_rescue": True,
+            "address_text": "Малаховка, ул. Февральская, 7",
+            "client_name": "Игорь",
+            "client_phone": "+7 926 111-22-33",
+            "consent_pdn": True,
+            "consent_offer": True,
+        },
+    )
+    assert response.status_code == 201, response.text
+    data = response.json()
+    assert data["payment_mode"] == "dispatcher_confirm"
+    assert data["payment_url"] is None
+    order_id = uuid.UUID(data["order_id"])
+
+    async with container.session_factory() as session:
+        order = await session.get(Order, order_id)
+        assert order is not None
+        payment = (
+            await session.execute(select(Payment).where(Payment.order_id == order_id))
+        ).scalar_one()
+        payment_id = payment.id
+        assert payment.provider == "manual"
+        assert payment.status == "pending"
+
+    login = await http.post(
+        "/api/v1/admin/auth/login",
+        json={"email": "owner@sneg.local", "password": "admin12345"},
+    )
+    assert login.status_code == 200
+
+    confirmed = await http.post(
+        f"/api/v1/admin/orders/{order_id}/payments/{payment_id}/confirm-manual",
+        json={"bank_reference": "BANK-OP-12345"},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["payment_status"] == "succeeded"
+    assert confirmed.json()["order_status"] == "searching_executor"
+
+    async with container.session_factory() as session:
+        order = await session.get(Order, order_id)
+        payment = await session.get(Payment, payment_id)
+        assert order is not None and order.paid_amount == order.advance_amount
+        assert payment is not None and payment.status == "succeeded"
+        assert payment.receipt_status == "pending"
+        assert payment.raw_response["manual_confirmation"]["bank_reference"] == "BANK-OP-12345"
+
+
+@pytest.mark.asyncio
 async def test_quick_order_without_client_name_succeeds(client: Any) -> None:
     """Упрощённая 3-шаговая форма позволяет заказать только по адресу и телефону (имя опционально)."""
     http, container = client

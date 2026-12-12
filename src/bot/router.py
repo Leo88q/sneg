@@ -1718,7 +1718,10 @@ class BotRouter:
 
         use_online_pay_btn = (
             self.settings.payment_provider == "yookassa"
-            or self.settings.app_env == "development"
+            or (
+                self.settings.payment_provider == "mock"
+                and self.settings.app_env == "development"
+            )
         )
         if use_online_pay_btn:
             msg_text = (
@@ -1744,10 +1747,11 @@ class BotRouter:
             ]
         else:
             msg_text = (
-                f"✅ **Заказ #{order.public_number} принят!**\n"
-                f"Ориентировочная стоимость: **{order.estimated_total:.0f} ₽** "
-                f"(аванс **{payment.amount:.0f} ₽**).\n"
-                "Диспетчер свяжется с вами в течение 10 минут для подтверждения выезда и оплаты.\n"
+                f"✅ **Заявка #{order.public_number} принята!**\n"
+                f"Предварительная стоимость: **{order.estimated_total:.0f} ₽**.\n"
+                "Диспетчер свяжется с вами, подтвердит состав работ, время и итоговую сумму. "
+                "После подтверждения он направит реквизиты или QR для оплаты. "
+                "Пожалуйста, не переводите деньги до подтверждения заказа. "
                 f"Телефон диспетчера: {self.settings.legal_phone}"
             )
             kb_rows = [

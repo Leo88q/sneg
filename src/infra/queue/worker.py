@@ -15,6 +15,8 @@ from src.infra.storage.s3 import S3FileStorage
 from src.services.messenger.max_client import MaxApiClient
 from src.services.messenger.simulator_transport import SimulatorTransport
 from src.services.orders.orchestrator import OrderOrchestrator
+from src.services.payments.base import PaymentProvider
+from src.services.payments.manual import ManualPaymentProvider
 from src.services.payments.mock import MockPaymentProvider
 from src.services.payments.yookassa import YooKassaProvider
 
@@ -36,8 +38,9 @@ async def startup(ctx: dict[str, Any]) -> None:
         if settings.messenger_transport == "max"
         else SimulatorTransport(session_factory)
     )
-    payment_provider = (
-        YooKassaProvider(
+    payment_provider: PaymentProvider
+    if settings.payment_provider == "yookassa":
+        payment_provider = YooKassaProvider(
             shop_id=settings.yookassa_shop_id,
             secret_key=settings.yookassa_secret_key,
             force_sbp=settings.yookassa_force_sbp,
@@ -45,9 +48,10 @@ async def startup(ctx: dict[str, Any]) -> None:
             vat_code=settings.yookassa_vat_code,
             trusted_cidrs=settings.yookassa_trusted_cidrs,
         )
-        if settings.payment_provider == "yookassa"
-        else MockPaymentProvider(public_base_url=settings.public_base_url)
-    )
+    elif settings.payment_provider == "manual":
+        payment_provider = ManualPaymentProvider()
+    else:
+        payment_provider = MockPaymentProvider(public_base_url=settings.public_base_url)
     storage = (
         S3FileStorage(
             endpoint_url=settings.s3_endpoint_url,

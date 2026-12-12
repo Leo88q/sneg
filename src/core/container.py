@@ -18,6 +18,7 @@ from src.services.messenger.max_client import MaxApiClient
 from src.services.messenger.simulator_transport import SimulatorTransport
 from src.services.orders.orchestrator import OrderOrchestrator
 from src.services.payments.base import PaymentProvider
+from src.services.payments.manual import ManualPaymentProvider
 from src.services.payments.mock import MockPaymentProvider
 from src.services.payments.yookassa import YooKassaProvider
 from src.services.weather.provider import MockWeatherProvider, OpenMeteoWeatherProvider
@@ -84,6 +85,8 @@ class AppContainer:
                 vat_code=settings.yookassa_vat_code,
                 trusted_cidrs=settings.yookassa_trusted_cidrs,
             )
+        elif settings.payment_provider == "manual":
+            self.payment_provider = ManualPaymentProvider()
         else:
             self.payment_provider = MockPaymentProvider(public_base_url=settings.public_base_url)
 

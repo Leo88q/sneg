@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     fsm_ttl_seconds: int = 21600
 
     # Платежи
-    payment_provider: Literal["yookassa", "mock"] = "mock"
+    payment_provider: Literal["yookassa", "mock", "manual"] = "mock"
     yookassa_shop_id: str = ""
     yookassa_secret_key: str = ""
     yookassa_force_sbp: bool = True

@@ -30,7 +30,12 @@ from src.core.enums import (
     ServiceType,
     UrgencyLevel,
 )
-from src.core.exceptions import NotFoundError, UnauthorizedError, ValidationAppError
+from src.core.exceptions import (
+    InvalidStateTransitionError,
+    NotFoundError,
+    UnauthorizedError,
+    ValidationAppError,
+)
 from src.core.security import create_admin_jwt, verify_password
 from src.domain.pricing.calculator import ZERO, PriceCalculationInput, calculate_price, to_decimal
 from src.domain.pricing.payment_plan import (
@@ -101,6 +106,14 @@ class CancelOrderRequest(BaseModel):
 class RefundRequest(BaseModel):
     amount: Decimal
     reason: str
+
+
+class ManualPaymentConfirmationRequest(BaseModel):
+    bank_reference: str = Field(
+        min_length=3,
+        max_length=128,
+        description="Короткий идентификатор операции из банковского кабинета; без данных карты/счёта.",
+    )
 
 
 class TariffUpdateRequest(BaseModel):
@@ -680,6 +693,67 @@ async def admin_dispatch_order(
         "order_status": order.status,
         "dispatch_chat_id": order.dispatch_chat_id,
         "dispatch_message_id": order.dispatch_message_id,
+    }
+
+
+@router.post("/orders/{order_id}/payments/{payment_id}/confirm-manual")
+async def admin_confirm_manual_payment(
+    order_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    body: ManualPaymentConfirmationRequest,
+    request: Request,
+    admin: AdminAccount = Depends(require_roles(AdminRole.ADMIN, AdminRole.OWNER)),
+    container: AppContainer = Depends(get_container),
+) -> dict[str, Any]:
+    """Record an operator-verified bank transfer; never infer payment from a screenshot."""
+    reference = body.bank_reference.strip()
+    if len(reference) < 3:
+        raise ValidationAppError("Укажите короткий идентификатор операции из выписки банка")
+
+    async with container.session_factory() as session:
+        stmt = select(Payment).where(Payment.id == payment_id, Payment.order_id == order_id)
+        if not container.settings.is_sqlite:
+            stmt = stmt.with_for_update()
+        payment = (await session.execute(stmt)).scalar_one_or_none()
+        if payment is None:
+            raise NotFoundError("Платёж заказа не найден")
+        if payment.provider != "manual":
+            raise ValidationAppError("Ручное подтверждение доступно только для ручного перевода")
+        if payment.status != "pending":
+            raise InvalidStateTransitionError("Этот платёж уже обработан")
+
+        raw_response = dict(payment.raw_response or {})
+        raw_response["manual_confirmation"] = {
+            "bank_reference": reference,
+            "verified_by_admin_id": str(admin.id),
+            "verified_at": utcnow().isoformat(),
+        }
+        payment.raw_response = raw_response
+        await session.commit()
+
+    confirmed_payment, order = await container.orchestrator.confirm_payment_succeeded(payment_id)
+    async with container.session_factory() as session:
+        await write_audit(
+            session,
+            admin=admin,
+            action="payment.manual_confirm",
+            entity_type="payment",
+            entity_id=str(payment_id),
+            diff={
+                "order_id": str(order_id),
+                "purpose": confirmed_payment.purpose,
+                "amount": str(confirmed_payment.amount),
+                "provider": "manual",
+                "status": confirmed_payment.status,
+            },
+            ip=request.client.host if request.client else None,
+        )
+        await session.commit()
+
+    return {
+        "payment_status": confirmed_payment.status,
+        "order_status": order.status if order else None,
+        "payment_purpose": confirmed_payment.purpose,
     }
 
 

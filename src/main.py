@@ -64,7 +64,7 @@ def create_app(
     app = FastAPI(
         title="Снег-Диспетчер API",
         version="2.0.0",
-        description="MAX-бот, бэкенд диспетчеризации, ЮKassa СБП + 54-ФЗ, веб-админка и симулятор",
+        description="MAX-бот, бэкенд диспетчеризации, оплата ЮKassa или вручную подтверждаемый банковский перевод, веб-админка и симулятор",
         lifespan=lifespan,
         docs_url="/docs" if cfg.app_env != "production" else None,
         redoc_url="/redoc" if cfg.app_env != "production" else None,

@@ -99,7 +99,7 @@ CREATE TYPE media_stage AS ENUM (
 CREATE TYPE price_adjustment_status AS ENUM ('pending', 'approved', 'rejected', 'expired');
 
 CREATE TYPE payment_purpose AS ENUM ('advance', 'final', 'full_prepayment', 'subscription');
-CREATE TYPE payment_provider_type AS ENUM ('yookassa', 'mock');
+CREATE TYPE payment_provider_type AS ENUM ('yookassa', 'manual', 'mock');
 CREATE TYPE payment_status AS ENUM ('pending', 'succeeded', 'canceled');
 CREATE TYPE refund_status AS ENUM ('pending', 'succeeded', 'canceled');
 

@@ -871,7 +871,7 @@ class MessengerTransport(Protocol):
 - **Приложение:** `APP_ENV` (`development` / `staging` / `production`), `PUBLIC_BASE_URL`, `TIMEZONE=Europe/Moscow`, `SECRET_KEY`, `ENABLE_SIMULATOR` (строго `false` в production);
 - **MAX Bot API:** `MESSENGER_TRANSPORT` (`max` / `simulator`), `MAX_API_BASE_URL=https://platform-api2.max.ru`, `MAX_BOT_TOKEN`, `MAX_WEBHOOK_SECRET`, `MAX_UPDATE_MODE` (`webhook` / `polling`), `MAX_CA_BUNDLE_PATH`, `MAX_GLOBAL_RPS=25`, `MAX_PER_CHAT_RPS=2`;
 - **База и кэш:** `DATABASE_URL`, `REDIS_URL`;
-- **Платёжный провайдер:** `PAYMENT_PROVIDER` (`yookassa` / `mock`), `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, `YOOKASSA_FORCE_SBP=true`, `YOOKASSA_TAX_SYSTEM_CODE`, `YOOKASSA_VAT_CODE`, `YOOKASSA_TRUSTED_IPS`;
+- **Платёжный режим:** `PAYMENT_PROVIDER` (`yookassa` / `manual` / `mock`). `manual` не создаёт ссылку и требует сверки зачисления оператором; интеграции с банком и выдачи чека нет. Для ЮKassa используются `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, `YOOKASSA_FORCE_SBP=true`, `YOOKASSA_TAX_SYSTEM_CODE`, `YOOKASSA_VAT_CODE`, `YOOKASSA_TRUSTED_IPS`;
 - **Хранилище файлов:** `STORAGE_PROVIDER` (`s3` / `local`), `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `LOCAL_STORAGE_DIR`;
 - **Погода (Этап 3):** `WEATHER_PROVIDER` (`open_meteo` / `mock`), `WEATHER_API_KEY`;
 - **Админ-панель:** `ADMIN_JWT_SECRET`, `ADMIN_JWT_TTL_MINUTES`, `INITIAL_OWNER_EMAIL`, `INITIAL_OWNER_PASSWORD`, `PUBLIC_OFFER_URL`, `PRIVACY_POLICY_URL`.

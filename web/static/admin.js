@@ -382,7 +382,8 @@ async function openOrder(orderId) {
       <div class="field-label" style="margin-bottom:10px">ДИСПЕТЧЕРСКИЕ КОМАНДЫ</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
         ${
-          ['awaiting_advance', 'searching_executor', 'partially_assigned'].includes(o.status)
+          ['awaiting_advance', 'searching_executor', 'partially_assigned'].includes(o.status) &&
+          !(o.status === 'awaiting_advance' && o.payments.some((p) => p.provider === 'manual' && p.purpose === 'advance' && p.status === 'pending'))
             ? `<button class="btn btn-success btn-sm" onclick="dispatchToWorkers('${o.id}')">🚀 Отправить в чат рабочих</button>`
             : ''
         }
@@ -395,13 +396,14 @@ async function openOrder(orderId) {
 
     <div class="split-2">
       <div class="ice-panel" style="padding:14px">
-        <div class="field-label" style="margin-bottom:8px">ПЛАТЕЖИ СБП И ЧЕКИ 54-ФЗ</div>
+        <div class="field-label" style="margin-bottom:8px">ПЛАТЕЖИ И ПЛАТЁЖНЫЕ ДОКУМЕНТЫ</div>
         ${
           o.payments
             .map(
-              (p) => `<div class="receipt-row">
-            <span><b class="mono">${esc(p.purpose)}</b> · чек: <code>${esc(p.receipt_status || '—')}</code></span>
+              (p) => `<div class="receipt-row" style="flex-wrap:wrap">
+            <span><b class="mono">${esc(p.purpose)}</b> · способ: <code>${esc(p.provider)}</code> · чек: <code>${esc(p.receipt_status || '—')}</code></span>
             <span><b class="mono">${fmtRub(p.amount)}</b> <span class="pill ${statusPillClass(p.status)}">${esc(p.status)}</span></span>
+            ${p.provider === 'manual' && p.status === 'pending' ? `<button class="btn btn-success btn-sm" onclick="confirmManualPayment('${o.id}', '${p.id}', '${esc(p.amount)}')">Проверил поступление в банке · подтвердить</button>` : ''}
           </div>`
             )
             .join('') || '<div style="color:var(--text-muted)">Платежей нет</div>'
@@ -434,6 +436,24 @@ async function dispatchToWorkers(orderId) {
   try {
     await api(`/api/v1/admin/orders/${orderId}/dispatch`, { method: 'POST' });
     toast('Карточка заказа отправлена рабочим в чат бригады MAX!');
+    await openOrder(orderId);
+  } catch (e) {
+    toast('Ошибка: ' + e.message);
+  }
+}
+
+async function confirmManualPayment(orderId, paymentId, amount) {
+  const reference = window.prompt(
+    'Сначала проверьте фактическое зачисление в банковском кабинете. Не используйте скриншот клиента как подтверждение. Введите короткий ID операции из выписки (не номер карты/счёта):'
+  );
+  if (!reference || reference.trim().length < 3) return;
+  if (!window.confirm(`Подтвердить, что ${fmtRub(amount)} фактически зачислены? Это отметит платёж полученным и может передать заказ бригаде.`)) return;
+  try {
+    await api(`/api/v1/admin/orders/${orderId}/payments/${paymentId}/confirm-manual`, {
+      method: 'POST',
+      body: JSON.stringify({ bank_reference: reference.trim() }),
+    });
+    toast('Ручное поступление записано и обработано. Проверьте статус заказа.');
     await openOrder(orderId);
   } catch (e) {
     toast('Ошибка: ' + e.message);
